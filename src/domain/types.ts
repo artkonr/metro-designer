@@ -6,10 +6,14 @@ export type Tool = 'select' | 'station' | 'waypoint' | 'frame'
 
 export type LineStyle = 'solid' | 'dashed' | 'dotted' | 'hollow'
 
-export type LineNamingPattern = 'simple' | 'alphabet' | 'numbered'
+export type LineNamingPattern =
+  | { kind: 'alphabet' }
+  | { kind: 'numbered'; prefix: string }
+  | { kind: 'simple' }
 
 export type StationIcon = 'train' | 'bus' | 'plane' | 'ship'
 export type StationKind = 'waypoint' | 'station'
+export type LineStation = { id: string; ord: number }
 
 export type StationDragState = { type: 'station' | 'label'; id: string; offset: Point }
 
@@ -31,7 +35,7 @@ export type Station = {
   y: number
   labelOffset: Point
   labelAngle?: number
-  icons: StationIcon[]
+  modes: StationIcon[]
 }
 
 export type MetroLine = {
@@ -40,8 +44,8 @@ export type MetroLine = {
   color: string
   style?: LineStyle
   lineGroupId?: string
-  order?: number
-  stationIds: string[]
+  ord?: number
+  stations: LineStation[]
   loop?: boolean
   deletedConnections?: string[]
 }
@@ -51,7 +55,6 @@ export type LineGroup = {
   name: string
   style: LineStyle
   namingPattern: LineNamingPattern
-  namingPrefix?: string
   ephemeral?: boolean
 }
 
@@ -73,9 +76,8 @@ export type Interchange = {
 export type TerminusLabelOffset = {
   id: string
   stationId: string
-  x: number
-  y: number
-  lines: { lineId: string }[]
+  labelOffset: Point
+  lines: { id: string }[]
 }
 
 export type LineEndpointLabel = {

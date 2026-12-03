@@ -1,5 +1,5 @@
 import { GRID_SIZE, WORKSPACE } from '../domain/constants'
-import { effectiveLineName, effectiveLineStyle, isConnectionDeleted, lineComponents, lineConnectionPairs, stationIcons } from '../domain/map'
+import { effectiveLineName, effectiveLineStyle, isConnectionDeleted, lineComponents, lineConnectionPairs, lineStationIds, stationModes } from '../domain/map'
 import type { FrameSelection, Interchange, LineEndpointLabel, LineStyle, MetroLine, MetroMap, Point, SelectedConnection, Station, StationIcon, Viewport } from '../domain/types'
 import { pointKey, stationLabelOffset } from './geometry'
 import { MODALITY_ICON_URLS } from '../assets/modalityIcons'
@@ -98,8 +98,8 @@ export function drawMap(
     ctx.strokeStyle = selected ? '#111827' : '#263442'
     ctx.lineWidth = selected ? 4 : 3
     if (station.kind === 'waypoint') {
-      const lineColor = map.lines.find((line) => line.stationIds.includes(station.id))?.color ?? '#93a0ab'
-      const converges = map.lines.filter((line) => line.stationIds.includes(station.id)).length > 1
+      const lineColor = map.lines.find((line) => lineStationIds(line).includes(station.id))?.color ?? '#93a0ab'
+      const converges = map.lines.filter((line) => lineStationIds(line).includes(station.id)).length > 1
       const radius = converges ? (selected ? 8 : 7) : (selected ? 5 : 4)
       ctx.fillStyle = lineColor
       ctx.strokeStyle = selected ? '#111827' : lineColor
@@ -130,7 +130,7 @@ export function drawMap(
     ctx.textBaseline = 'middle'
     ctx.font = '600 14px Inter, system-ui, sans-serif'
     const labelAngle = station.labelAngle
-    const icons = stationIcons(station)
+    const icons = stationModes(station)
       const nameLines = station.name.split('\n')
       const nameWidth = Math.max(...nameLines.map((name) => ctx.measureText(name).width))
       if (!icons.length) {
@@ -186,16 +186,18 @@ export function getLineEndpointLabels(map: MetroMap, stations: Map<string, Stati
   const endpoints: { key: string; station: Station; neighbor: Station; line: MetroLine }[] = []
   map.lines.forEach((line) => {
     if (line.loop) {
-      const first = stations.get(line.stationIds[0])
-      const firstNeighbor = stations.get(line.stationIds[1])
+      const stationIds = lineStationIds(line)
+      const first = stations.get(stationIds[0])
+      const firstNeighbor = stations.get(stationIds[1])
       if (first && firstNeighbor) endpoints.push({ key: `${line.id}:${first.id}`, station: first, neighbor: firstNeighbor, line })
       return
     }
     lineComponents(line).forEach(([startIndex, endIndex]) => {
-      const first = stations.get(line.stationIds[startIndex])
-      const firstNeighbor = stations.get(line.stationIds[startIndex + 1])
-      const last = stations.get(line.stationIds[endIndex])
-      const lastNeighbor = stations.get(line.stationIds[endIndex - 1])
+      const stationIds = lineStationIds(line)
+      const first = stations.get(stationIds[startIndex])
+      const firstNeighbor = stations.get(stationIds[startIndex + 1])
+      const last = stations.get(stationIds[endIndex])
+      const lastNeighbor = stations.get(stationIds[endIndex - 1])
       if (first && firstNeighbor) endpoints.push({ key: `${line.id}:${first.id}`, station: first, neighbor: firstNeighbor, line })
       if (last && lastNeighbor) endpoints.push({ key: `${line.id}:${last.id}`, station: last, neighbor: lastNeighbor, line })
     })
@@ -214,7 +216,7 @@ export function getLineEndpointLabels(map: MetroMap, stations: Map<string, Stati
   grouped.forEach((group, stationId) => {
     const station = group[0].station
     const lineIds = group.map(({ line }) => line.id)
-    const groupOffset = getTerminusLabelOffset(map, stationId, lineIds) ?? { x: 0, y: -32 }
+    const groupOffset = getTerminusLabelOffset(map, stationId, lineIds)?.labelOffset ?? { x: 0, y: -32 }
     const dimensions = group.map(({ line }) => {
       const label = effectiveLineName(line, map.lineGroups, map.lines) || 'Unnamed line'
       const dimensions = measureLabelDimensions(label)
@@ -243,7 +245,7 @@ export function getLineEndpointLabels(map: MetroMap, stations: Map<string, Stati
       const dy = endpoint.station.y - endpoint.neighbor.y
       const length = Math.hypot(dx, dy) || 1
       const baseCenter = { x: endpoint.station.x + dx / length * 30, y: endpoint.station.y + dy / length * 30 }
-      const offset = getTerminusLabelOffset(map, endpoint.station.id, [endpoint.line.id]) ?? { x: 0, y: 0 }
+      const offset = getTerminusLabelOffset(map, endpoint.station.id, [endpoint.line.id])?.labelOffset ?? { x: 0, y: 0 }
       const label = effectiveLineName(endpoint.line, map.lineGroups, map.lines) || 'Unnamed line'
       const dimensions = measureLabelDimensions(label)
       labels.push({
@@ -269,7 +271,7 @@ export function getTerminusLabelOffset(map: MetroMap, stationId: string, lineIds
   return map.termini?.find((offset) => (
     offset.stationId === stationId
     && offset.lines.length === lineIds.length
-    && offset.lines.every(({ lineId }) => wanted.has(lineId))
+    && offset.lines.every(({ id }) => wanted.has(id))
   ))
 }
 

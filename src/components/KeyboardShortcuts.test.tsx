@@ -17,4 +17,13 @@ describe('KeyboardShortcuts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close keyboard shortcuts' }))
     expect(onClose).toHaveBeenCalledOnce()
   })
+
+  it('closes when clicking outside the window', () => {
+    const onClose = vi.fn()
+    const { container } = render(<KeyboardShortcuts open onClose={onClose} />)
+
+    fireEvent.mouseDown(container.firstChild!)
+
+    expect(onClose).toHaveBeenCalledOnce()
+  })
 })

@@ -28,12 +28,12 @@ describe('drawing helpers', () => {
       version: 1,
       title: 'Single line',
       stations: [
-        { id: 'a', name: 'A', kind: 'station', x: 100, y: 100, labelOffset: { x: 0, y: -30 }, icons: [] },
-        { id: 'b', name: 'B', kind: 'station', x: 200, y: 100, labelOffset: { x: 0, y: -30 }, icons: [] },
+        { id: 'a', name: 'A', kind: 'station', x: 100, y: 100, labelOffset: { x: 0, y: -30 }, modes: [] },
+        { id: 'b', name: 'B', kind: 'station', x: 200, y: 100, labelOffset: { x: 0, y: -30 }, modes: [] },
       ],
-      lines: [{ id: 'l', name: 'Line', color: '#123456', style: 'solid', stationIds: ['a', 'b'] }],
+      lines: [{ id: 'l', name: 'Line', color: '#123456', style: 'solid', stations: [{ id: 'a', ord: 0 }, { id: 'b', ord: 1 }] }],
       lineGroups: [],
-      termini: [{ id: 'l:a', stationId: 'a', x: 5, y: 6, lines: [{ lineId: 'l' }] }],
+      termini: [{ id: 'l:a', stationId: 'a', labelOffset: { x: 5, y: 6 }, lines: [{ id: 'l' }] }],
     }
     const stations = new Map(map.stations.map((station) => [station.id, station]))
     const labels = getLineEndpointLabels(map, stations)
@@ -47,7 +47,7 @@ describe('drawing helpers', () => {
     const map: MetroMap = {
       ...initialMap,
       stations: initialMap.stations.slice(0, 2),
-      lines: [{ ...initialMap.lines[0], name: 'A\nLonger name', stationIds: ['s1', 's2'] }],
+      lines: [{ ...initialMap.lines[0], name: 'A\nLonger name', stations: [{ id: 's1', ord: 0 }, { id: 's2', ord: 1 }] }],
     }
     const stations = new Map(map.stations.map((station) => [station.id, station]))
     const label = getLineEndpointLabels(map, stations).find((item) => item.key === 'l1:s1')
@@ -91,14 +91,14 @@ describe('drawing helpers', () => {
     const map = {
       ...initialMap,
       stations: [
-        { ...initialMap.stations[0], icons: ['plane', 'train', 'bus', 'ship'] as StationIcon[] },
+        { ...initialMap.stations[0], modes: ['plane', 'train', 'bus', 'ship'] as StationIcon[] },
         ...initialMap.stations.slice(1),
-        { id: 'w-1', name: '', kind: 'waypoint' as const, x: 380, y: 260, labelOffset: { x: 0, y: -30 }, icons: [] },
+        { id: 'w-1', name: '', kind: 'waypoint' as const, x: 380, y: 260, labelOffset: { x: 0, y: -30 }, modes: [] },
       ],
       lines: [
         ...initialMap.lines,
-        { id: 'l3', name: 'Dotted', color: '#f00', style: 'dotted' as const, stationIds: ['s2', 's4'] },
-        { id: 'l4', name: 'Rail', color: '#00f', style: 'hollow' as const, stationIds: ['s1', 'w-1', 's3'] },
+        { id: 'l3', name: 'Dotted', color: '#f00', style: 'dotted' as const, stations: ['s2', 's4'].map((id, ord) => ({ id, ord })) },
+        { id: 'l4', name: 'Rail', color: '#00f', style: 'hollow' as const, stations: ['s1', 'w-1', 's3'].map((id, ord) => ({ id, ord })) },
       ],
       manualInterchanges: [{ id: 'i1', stations: [{ id: 's1', showName: true }, { id: 's3', showName: false }] }],
     }

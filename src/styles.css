@@ -31,7 +31,7 @@ button { border: 0; cursor: pointer; }
 button { padding: 9px 13px; border-radius: 7px; background: #f1f4f7; color: #53616f; font-weight: 600; font-size: 12px; }
 button:hover { filter: brightness(.97); }
 button.primary { color: #fff; background: #e85d65; }
-.app-menu-layer { position: fixed; inset: 64px 0 0; z-index: 100; background: rgba(24, 38, 52, .12); animation: app-menu-layer-reveal .16s ease-out both; }
+.app-menu-layer { position: fixed; inset: 64px 0 0; z-index: 100; background: rgba(24, 38, 52, .12); }
 .app-menu-sidebar { position: relative; display: flex; flex-direction: column; gap: 6px; width: 245px; height: 360px; margin: 12px 0 0 12px; padding: 18px 14px; border: 1px solid #dfe6ed; border-radius: 10px; background: #fff; box-shadow: 5px 0 18px rgba(24, 38, 52, .14); animation: app-menu-sidebar-reveal .2s cubic-bezier(.2, .8, .2, 1) both; }
 .app-menu-section { margin: 0 0 4px; padding: 0 0 14px; }
 .app-menu-section h2 { margin: 0 13px 7px; color: #8a97a4; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; }
@@ -40,7 +40,7 @@ button.primary { color: #fff; background: #e85d65; }
 .app-menu-item:hover, .app-menu-item.primary:hover { color: #fff; background: #e85d65; filter: none; }
 .app-menu-text-entry { padding: 8px 13px; color: #53616f; background: transparent; text-align: left; }
 .app-menu-text-entry:hover { color: #e85d65; background: #fff1f2; }
-.app-menu-help { position: absolute; right: 14px; bottom: 18px; left: 14px; }
+.app-menu-help { position: absolute; right: 14px; bottom: 18px; left: 14px; width: auto; }
 .app-menu-export-dropdown { position: relative; }
 .app-menu-export-trigger { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 8px 13px; color: #53616f; background: transparent; text-align: left; }
 .app-menu-export-trigger:hover { color: #e85d65; background: #fff1f2; filter: none; }
@@ -53,10 +53,6 @@ button.primary { color: #fff; background: #e85d65; }
 @keyframes export-options-reveal {
   from { opacity: 0; transform: translateY(-5px) scaleY(.94); }
   to { opacity: 1; transform: translateY(0) scaleY(1); }
-}
-@keyframes app-menu-layer-reveal {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 @keyframes app-menu-sidebar-reveal {
   from { opacity: 0; transform: translateX(-18px); }
@@ -90,7 +86,7 @@ h3 { margin: 20px 0 9px; font-size: 11px; text-transform: uppercase; color: #8a9
 .line-panels { display: grid; flex: 0 0 150px; grid-template-columns: 3fr 7fr; gap: 16px; min-width: 0; }
 .group-toolbar, .line-toolbar { display: flex; flex-direction: column; height: 150px; min-width: 0; min-height: 0; overflow: hidden; }
 .add-line-button { padding: 5px 8px; color: #d84f5a; background: #fff1f2; font-size: 10px; }
-.group-list { display: grid; flex: 1 1 auto; gap: 5px; min-height: 0; margin-top: 7px; overflow-y: auto; }
+.group-list { display: grid; flex: 1 1 auto; grid-auto-rows: 34px; align-content: start; gap: 5px; min-height: 0; margin-top: 7px; overflow-y: auto; }
 .group-row { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; padding: 9px; border-radius: 5px; color: #53616f; background: #f1f4f7; text-align: left; }
 .group-row.active { color: #d84f5a; background: #edf1f5; }
 .group-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -117,6 +113,7 @@ h3 { margin: 20px 0 9px; font-size: 11px; text-transform: uppercase; color: #8a9
 canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; touch-action: none; cursor: crosshair; }
 .canvas-status { position: absolute; bottom: 12px; left: 14px; padding: 6px 10px; color: #87939f; font-size: 11px; background: #fff; border: 1px solid #e5ebf0; border-radius: 6px; }
 .right-panel { overflow: auto; }
+.help-popup-layer { position: fixed; inset: 0; z-index: 10; }
 .help-popup { position: fixed; top: 68px; left: 300px; z-index: 10; width: 280px; padding: 16px; border: 1px solid #dfe6ed; border-radius: 11px; background: #fff; box-shadow: 0 12px 30px #243b5326; }
 .help-popup-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #18263438; }

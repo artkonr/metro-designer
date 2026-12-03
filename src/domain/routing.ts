@@ -1,4 +1,4 @@
-import { connectionKey, isConnectionDeleted, lineConnectionPairs } from './map'
+import { connectionKey, isConnectionDeleted, lineConnectionPairs, lineStationIds } from './map'
 import type { MetroMap, RouteAnalysis } from './types'
 
 export function getInterchangeIds(map: MetroMap) {
@@ -8,7 +8,7 @@ export function getInterchangeIds(map: MetroMap) {
   const stationsById = new Map(map.stations.map((station) => [station.id, station]))
 
   map.lines.forEach((line) => {
-    line.stationIds.forEach((stationId) => {
+    lineStationIds(line).forEach((stationId) => {
       const lineIds = stationLineIds.get(stationId) ?? new Set<string>()
       lineIds.add(line.id)
       stationLineIds.set(stationId, lineIds)
@@ -67,7 +67,7 @@ export function shortestRoute(map: MetroMap, from: string, to: string) {
   if (from === to) return [from]
   const graph = new Map<string, Set<string>>()
   map.lines.forEach((line) => {
-    line.stationIds.forEach((id) => { if (!graph.has(id)) graph.set(id, new Set()) })
+    lineStationIds(line).forEach((id) => { if (!graph.has(id)) graph.set(id, new Set()) })
     lineConnectionPairs(line).forEach(({ startId, endId }) => {
       if (isConnectionDeleted(line, startId, endId)) return
       graph.get(startId)?.add(endId)
@@ -124,7 +124,7 @@ export function analyzeRoutes(map: MetroMap, junctionIds: Set<string>): RouteAna
   }
 
   map.lines.forEach((line) => {
-    line.stationIds.forEach((stationId) => addNode(stationId, line.id))
+    lineStationIds(line).forEach((stationId) => addNode(stationId, line.id))
     lineConnectionPairs(line).forEach(({ startId, endId }) => {
       if (isConnectionDeleted(line, startId, endId)) return
       addEdge(nodeKey(startId, line.id), nodeKey(endId, line.id), 0, 'travel')

@@ -6,7 +6,7 @@ import { Inspector } from './components/Inspector'
 import { KeyboardShortcuts } from './components/KeyboardShortcuts'
 import { MapCanvas } from './components/MapCanvas'
 import { COLORS, UNASSIGNED_GROUP_ID, WORKSPACE } from './domain/constants'
-import { cloneMap, connectionKey, deleteLineGroup, effectiveLineName, effectiveLineStyle, emptyMap, generatedLineName, initialMap, insertStationByProximity, isConnectionDeleted, lineConnectionPairs, mergeManualInterchange, nextId, removeEmptyUnassigned, reorderLine } from './domain/map'
+import { cloneMap, connectionKey, deleteLineGroup, effectiveLineName, effectiveLineStyle, emptyMap, generatedLineName, initialMap, insertStationByProximity, isConnectionDeleted, lineConnectionPairs, lineStationIds, mergeManualInterchange, nextId, removeEmptyUnassigned, reorderLine } from './domain/map'
 import { analyzeRoutes, getInterchangeIds, shortestRoute } from './domain/routing'
 import type { DragState, FrameSelection, LineNamingPattern, LineStyle, MetroLine, Point, RouteAnalysis, SelectedConnection, Station, StationDragState, StationIcon, Tool, Viewport } from './domain/types'
 import { downloadMapJson, downloadMapYaml, exportMapPng, parseMapFile } from './io/mapFiles'
@@ -123,7 +123,7 @@ export default function App() {
     if (!selectedGroup) return []
     return map.lines
       .filter((line) => line.lineGroupId === selectedGroup.id)
-      .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER))
+      .sort((left, right) => (left.ord ?? Number.MAX_SAFE_INTEGER) - (right.ord ?? Number.MAX_SAFE_INTEGER))
   }, [map.lines, selectedGroup])
   const stationsById = useMemo(() => new Map(map.stations.map((station) => [station.id, station])), [map.stations])
   const interchangeIds = useMemo(() => getInterchangeIds(map), [map])
@@ -293,9 +293,9 @@ export default function App() {
     setSelectedLineId(null)
     setSelectedConnection(null)
     setStationNavigationLineId((currentLineId) => {
-      if (currentLineId && map.lines.some((line) => line.id === currentLineId && line.stationIds.includes(station.id))) return currentLineId
-      const preferred = map.lines.find((line) => line.id === activeLineId && line.stationIds.includes(station.id))
-      return preferred?.id ?? map.lines.find((line) => line.stationIds.includes(station.id))?.id ?? null
+      if (currentLineId && map.lines.some((line) => line.id === currentLineId && lineStationIds(line).includes(station.id))) return currentLineId
+      const preferred = map.lines.find((line) => line.id === activeLineId && lineStationIds(line).includes(station.id))
+      return preferred?.id ?? map.lines.find((line) => lineStationIds(line).includes(station.id))?.id ?? null
     })
     setDrag({ type: 'station', id: station.id, offset: { x: point.x - station.x, y: point.y - station.y } })
   }
@@ -310,8 +310,8 @@ export default function App() {
         setStatus(station ? 'Choose a different station for the interchange' : 'Choose a station on a different line')
         return
       }
-      const anchorLineIds = new Set(map.lines.filter((line) => line.stationIds.includes(interchangeAnchorId)).map((line) => line.id))
-      const targetHasDifferentLine = map.lines.some((line) => line.stationIds.includes(station.id) && !anchorLineIds.has(line.id))
+      const anchorLineIds = new Set(map.lines.filter((line) => lineStationIds(line).includes(interchangeAnchorId)).map((line) => line.id))
+      const targetHasDifferentLine = map.lines.some((line) => lineStationIds(line).includes(station.id) && !anchorLineIds.has(line.id))
       if (!targetHasDifferentLine) {
         setStatus('Choose a station on a different line')
         return
@@ -340,7 +340,7 @@ export default function App() {
         return
       }
       const waypoint = tool === 'waypoint'
-      const created = { id: nextId(waypoint ? 'w' : 's'), name: '', kind: waypoint ? 'waypoint' as const : 'station' as const, x: location.x, y: location.y, labelOffset: { x: 0, y: -30 }, labelAngle: 0, icons: [] }
+      const created = { id: nextId(waypoint ? 'w' : 's'), name: '', kind: waypoint ? 'waypoint' as const : 'station' as const, x: location.x, y: location.y, labelOffset: { x: 0, y: -30 }, labelAngle: 0, modes: [] }
       updateMap((current) => ({
         ...current,
         stations: [...current.stations, created],
@@ -371,8 +371,8 @@ export default function App() {
       setSelectedStationIds([label.id])
       setSelectedConnection(null)
       setStationNavigationLineId((currentLineId) => {
-        if (currentLineId && map.lines.some((line) => line.id === currentLineId && line.stationIds.includes(label.id))) return currentLineId
-        return map.lines.find((line) => line.stationIds.includes(label.id))?.id ?? null
+        if (currentLineId && map.lines.some((line) => line.id === currentLineId && lineStationIds(line).includes(label.id))) return currentLineId
+        return map.lines.find((line) => lineStationIds(line).includes(label.id))?.id ?? null
       })
       const offset = stationLabelOffset(label)
       setDrag({ type: 'label', id: label.id, offset: { x: point.x - label.x - offset.x, y: point.y - label.y - offset.y } })
@@ -413,7 +413,7 @@ export default function App() {
       const lineIds = drag.group
         ? labels.filter((item) => item.groupKey === drag.id).map((item) => item.key.slice(0, item.key.lastIndexOf(':')))
         : [drag.id.slice(0, drag.id.lastIndexOf(':'))]
-      const currentOffset = getTerminusLabelOffset(map, label.station.id, lineIds) ?? { x: 0, y: drag.group ? -32 : 0 }
+      const currentOffset = getTerminusLabelOffset(map, label.station.id, lineIds)?.labelOffset ?? { x: 0, y: drag.group ? -32 : 0 }
       const offset = {
         x: (currentOffset?.x ?? 0) + point.x - drag.offset.x - label.center.x,
         y: (currentOffset?.y ?? 0) + point.y - drag.offset.y - label.center.y,
@@ -423,7 +423,7 @@ export default function App() {
         ...current,
         termini: [
           ...(current.termini ?? []).filter((item) => item.id !== id),
-          { id, stationId: label.station.id, ...offset, lines: lineIds.map((lineId) => ({ lineId })) },
+          { id, stationId: label.station.id, labelOffset: offset, lines: lineIds.map((id) => ({ id })) },
         ],
       }), false)
       return
@@ -469,7 +469,7 @@ export default function App() {
     const groupId = selectedGroupId ?? map.lineGroups?.[0]?.id ?? 'g-metro'
     const group = map.lineGroups?.find((item) => item.id === groupId)
     const lineIndex = map.lines.filter((line) => line.lineGroupId === groupId).length
-    const line = { id: nextId('l'), name: group?.namingPattern === 'simple' ? generatedLineName(group, lineIndex) : undefined, color: COLORS[map.lines.length % COLORS.length], lineGroupId: groupId, order: lineIndex, stationIds: [] }
+    const line = { id: nextId('l'), name: group?.namingPattern.kind === 'simple' ? generatedLineName(group, lineIndex) : undefined, color: COLORS[map.lines.length % COLORS.length], lineGroupId: groupId, ord: lineIndex, stations: [] }
     updateMap((current) => ({ ...current, lines: [...current.lines, line] }))
     focusNewLineIdRef.current = line.id
     setActiveLineId(line.id)
@@ -488,9 +488,9 @@ export default function App() {
       ...current,
       lines: current.lines.map((line) => {
         if (line.id !== lineId) return line
-        return stationIds.reduce((nextLine, stationId) => nextLine.stationIds.includes(stationId)
+        return stationIds.reduce((nextLine, stationId) => lineStationIds(nextLine).includes(stationId)
           ? nextLine
-          : { ...nextLine, stationIds: insertStationByProximity(nextLine, stationId, stationsById) }, line)
+          : { ...nextLine, stations: insertStationByProximity(nextLine, stationId, stationsById) }, line)
       }),
     })))
     setPlacementLineId(null)
@@ -498,7 +498,7 @@ export default function App() {
   }
 
   const addLineGroup = () => {
-    const group = { id: nextId('g'), name: `Group ${(map.lineGroups?.length ?? 0) + 1}`, style: 'solid' as LineStyle, namingPattern: 'simple' as LineNamingPattern }
+    const group = { id: nextId('g'), name: `Group ${(map.lineGroups?.length ?? 0) + 1}`, style: 'solid' as LineStyle, namingPattern: { kind: 'simple' } as LineNamingPattern }
     updateMap((current) => ({ ...current, lineGroups: [...(current.lineGroups ?? []), group] }))
     setSelectedGroupId(group.id)
     focusNewGroupIdRef.current = group.id
@@ -527,7 +527,7 @@ export default function App() {
   const deleteSelected = () => {
     if (selectedStationId) {
       const stationIds = selectedStationIds.length ? selectedStationIds : [selectedStationId]
-      updateMap((current) => ({ ...current, stations: current.stations.filter((station) => !stationIds.includes(station.id)), lines: current.lines.map((line) => ({ ...line, stationIds: line.stationIds.filter((id) => !stationIds.includes(id)) })), manualInterchanges: (current.manualInterchanges ?? []).map((group) => ({ ...group, stations: group.stations.filter(({ id }) => !stationIds.includes(id)) })).filter((group) => group.stations.length > 1) }))
+      updateMap((current) => ({ ...current, stations: current.stations.filter((station) => !stationIds.includes(station.id)), lines: current.lines.map((line) => ({ ...line, stations: lineStationIds(line).filter((id) => !stationIds.includes(id)).map((id, ord) => ({ id, ord })) })), manualInterchanges: (current.manualInterchanges ?? []).map((group) => ({ ...group, stations: group.stations.filter(({ id }) => !stationIds.includes(id)) })).filter((group) => group.stations.length > 1) }))
       setSelectedStationId(null)
       setSelectedStationIds([])
       setSelectedConnection(null)
@@ -558,7 +558,7 @@ export default function App() {
       ...current,
       lines: current.lines.map((line) => line.id !== lineId ? line : {
         ...line,
-        stationIds: line.stationIds.filter((id) => id !== endId),
+        stations: lineStationIds(line).filter((id) => id !== endId).map((id, ord) => ({ id, ord })),
         deletedConnections: line.deletedConnections?.filter((key) => key !== connectionKey(startId, endId)),
       }),
     }))
@@ -568,21 +568,22 @@ export default function App() {
 
   const moveSelectedStation = (direction: 'forward' | 'backward') => {
     if (!selectedStationId) return
-    const line = map.lines.find((item) => item.id === stationNavigationLineId && item.stationIds.includes(selectedStationId))
-      ?? map.lines.find((item) => item.stationIds.includes(selectedStationId))
+    const line = map.lines.find((item) => item.id === stationNavigationLineId && lineStationIds(item).includes(selectedStationId))
+      ?? map.lines.find((item) => lineStationIds(item).includes(selectedStationId))
     if (!line) return
-    const index = line.stationIds.indexOf(selectedStationId)
-    if (index < 0 || line.stationIds.length < 2) return
+    const stationIds = lineStationIds(line)
+    const index = stationIds.indexOf(selectedStationId)
+    if (index < 0 || stationIds.length < 2) return
     const delta = direction === 'forward' ? -1 : 1
     const nextIndex = line.loop
-      ? (index + delta + line.stationIds.length) % line.stationIds.length
+      ? (index + delta + stationIds.length) % stationIds.length
       : index + delta < 0
-        ? line.stationIds.length - 1
-        : index + delta >= line.stationIds.length
+        ? stationIds.length - 1
+        : index + delta >= stationIds.length
           ? 0
           : index + delta
-    setSelectedStationId(line.stationIds[nextIndex])
-    setSelectedStationIds([line.stationIds[nextIndex]])
+    setSelectedStationId(stationIds[nextIndex])
+    setSelectedStationIds([stationIds[nextIndex]])
     setSelectedLineId(null)
     setSelectedConnection(null)
     setStationNavigationLineId(line.id)
@@ -826,7 +827,7 @@ export default function App() {
           />
           <div className="line-panels">
             <section className="panel group-toolbar"><div className="panel-heading"><h2>Groups</h2><button className="add-line-button" onClick={addLineGroup}>+ Add</button></div><div className="group-list">{(map.lineGroups ?? []).map((group) => <button key={group.id} className={selectedGroupId === group.id ? 'group-row active' : 'group-row'} style={{ borderLeft: `4px ${lineOutlineStyle(group.style)} #aeb8c2` }} onClick={() => { setSelectedGroupId(group.id); setSelectedLineId(null); setActiveLineId(null); setSelectedStationId(null); setSelectedStationIds([]); setSelectedConnection(null) }}><span>{group.name || 'Unnamed group'}</span><small>{map.lines.filter((line) => line.lineGroupId === group.id).length}</small></button>)}</div></section>
-            <section className="panel line-toolbar"><div className="panel-heading"><h2>Lines</h2><button className="add-line-button" onClick={addLine}>+ Add</button></div><div className="line-list">{selectedGroupLines.map((line) => <button key={line.id} draggable className={`${activeLineId === line.id ? 'line-row active' : 'line-row'}${draggedLineId === line.id ? ' dragged' : ''}${dragOverLineId === line.id && draggedLineId !== line.id ? ' drop-target' : ''}`} title={dragOverLineId === line.id && draggedLineId !== line.id ? 'Drop here to move the line before this line' : undefined} style={activeLineId === line.id ? { border: `2px ${lineOutlineStyle(effectiveLineStyle(line, map.lineGroups))} ${line.color}` } : undefined} onDragStart={() => { setDraggedLineId(line.id); setDragOverLineId(null) }} onDragEnter={() => { if (draggedLineId && draggedLineId !== line.id) setDragOverLineId(line.id) }} onDragOver={(event) => { event.preventDefault(); if (draggedLineId && draggedLineId !== line.id) setDragOverLineId(line.id) }} onDrop={() => { if (draggedLineId && selectedGroup) updateMap((map) => reorderLine(map, selectedGroup.id, draggedLineId, line.id)); setDraggedLineId(null); setDragOverLineId(null) }} onDragEnd={() => { setDraggedLineId(null); setDragOverLineId(null) }} onClick={() => { setActiveLineId(line.id); setSelectedLineId(line.id); setSelectedStationId(null); setSelectedStationIds([]); setSelectedConnection(null) }}><i className="line-color-block" style={{ background: line.color }} /><span>{effectiveLineName(line, map.lineGroups, map.lines) || 'Unnamed line'}</span><small>{line.stationIds.length}</small></button>)}</div>{!selectedGroupLines.length && <div className="hint">Select a group to view its lines.</div>}<div className="hint">Drag lines to reorder them. The highlighted row is the drop target.</div><div className="hint">Select a station or waypoint to add it to lines.</div></section>
+            <section className="panel line-toolbar"><div className="panel-heading"><h2>Lines</h2><button className="add-line-button" onClick={addLine}>+ Add</button></div><div className="line-list">{selectedGroupLines.map((line) => <button key={line.id} draggable className={`${activeLineId === line.id ? 'line-row active' : 'line-row'}${draggedLineId === line.id ? ' dragged' : ''}${dragOverLineId === line.id && draggedLineId !== line.id ? ' drop-target' : ''}`} title={dragOverLineId === line.id && draggedLineId !== line.id ? 'Drop here to move the line before this line' : undefined} style={activeLineId === line.id ? { border: `2px ${lineOutlineStyle(effectiveLineStyle(line, map.lineGroups))} ${line.color}` } : undefined} onDragStart={() => { setDraggedLineId(line.id); setDragOverLineId(null) }} onDragEnter={() => { if (draggedLineId && draggedLineId !== line.id) setDragOverLineId(line.id) }} onDragOver={(event) => { event.preventDefault(); if (draggedLineId && draggedLineId !== line.id) setDragOverLineId(line.id) }} onDrop={() => { if (draggedLineId && selectedGroup) updateMap((map) => reorderLine(map, selectedGroup.id, draggedLineId, line.id)); setDraggedLineId(null); setDragOverLineId(null) }} onDragEnd={() => { setDraggedLineId(null); setDragOverLineId(null) }} onClick={() => { setActiveLineId(line.id); setSelectedLineId(line.id); setSelectedStationId(null); setSelectedStationIds([]); setSelectedConnection(null) }}><i className="line-color-block" style={{ background: line.color }} /><span>{effectiveLineName(line, map.lineGroups, map.lines) || 'Unnamed line'}</span><small>{line.stations.length}</small></button>)}</div>{!selectedGroupLines.length && <div className="hint">Select a group to view its lines.</div>}<div className="hint">Drag lines to reorder them. The highlighted row is the drop target.</div><div className="hint">Select a station or waypoint to add it to lines.</div></section>
           </div>
         </section>
         <aside className="sidebar right-panel">

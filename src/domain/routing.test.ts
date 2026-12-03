@@ -40,7 +40,7 @@ describe('routing helpers', () => {
       x: 0,
       y: 0,
       labelOffset: { x: 0, y: -30 },
-      icons: [],
+      modes: [],
     }))
     stations[0].interchangeStyle = 'regular'
     stations[3].interchangeStyle = 'converging'
@@ -49,9 +49,9 @@ describe('routing helpers', () => {
       title: 'Shared segments',
       stations,
       lines: [
-        { id: 'l1', name: 'One', color: '#111', style: 'solid', stationIds: ['a', 'b', 'c'] },
-        { id: 'l2', name: 'Two', color: '#222', style: 'solid', stationIds: ['a', 'b', 'c'] },
-        { id: 'l3', name: 'Three', color: '#333', style: 'solid', stationIds: ['c', 'd'] },
+        { id: 'l1', name: 'One', color: '#111', style: 'solid', stations: ['a', 'b', 'c'].map((id, ord) => ({ id, ord })) },
+        { id: 'l2', name: 'Two', color: '#222', style: 'solid', stations: ['a', 'b', 'c'].map((id, ord) => ({ id, ord })) },
+        { id: 'l3', name: 'Three', color: '#333', style: 'solid', stations: ['c', 'd'].map((id, ord) => ({ id, ord })) },
       ],
       lineGroups: [],
     }
@@ -70,11 +70,11 @@ describe('routing helpers', () => {
         x: index * 100,
         y: 0,
         labelOffset: { x: 0, y: -30 },
-        icons: [],
+        modes: [],
       })),
       lines: [
-        { id: 'l1', name: 'One', color: '#111', style: 'solid', stationIds: ['a', 'b'] },
-        { id: 'l2', name: 'Two', color: '#222', style: 'solid', stationIds: ['c', 'd'] },
+        { id: 'l1', name: 'One', color: '#111', style: 'solid', stations: ['a', 'b'].map((id, ord) => ({ id, ord })) },
+        { id: 'l2', name: 'Two', color: '#222', style: 'solid', stations: ['c', 'd'].map((id, ord) => ({ id, ord })) },
       ],
       lineGroups: [],
       manualInterchanges: [{ id: 'i1', stations: [{ id: 'b', showName: true }, { id: 'c', showName: true }] }],
@@ -102,12 +102,12 @@ describe('routing helpers', () => {
         x: index * 100,
         y: 0,
         labelOffset: { x: 0, y: -30 },
-        icons: [],
+        modes: [],
       })),
       lines: [
-        { id: 'l1', name: 'One', color: '#111', style: 'solid', stationIds: ['a', 'b'] },
-        { id: 'l2', name: 'Two', color: '#222', style: 'solid', stationIds: ['b', 'c'] },
-        { id: 'l3', name: 'Three', color: '#333', style: 'solid', stationIds: ['b', 'c', 'd'] },
+        { id: 'l1', name: 'One', color: '#111', style: 'solid', stations: ['a', 'b'].map((id, ord) => ({ id, ord })) },
+        { id: 'l2', name: 'Two', color: '#222', style: 'solid', stations: ['b', 'c'].map((id, ord) => ({ id, ord })) },
+        { id: 'l3', name: 'Three', color: '#333', style: 'solid', stations: ['b', 'c', 'd'].map((id, ord) => ({ id, ord })) },
       ],
       lineGroups: [],
     }

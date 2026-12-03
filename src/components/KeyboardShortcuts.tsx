@@ -2,7 +2,8 @@ export function KeyboardShortcuts({ open, onClose }: { open: boolean; onClose: (
   if (!open) return null
 
   return (
-    <div className="help-popup" role="dialog" aria-label="Keyboard shortcuts">
+    <div className="help-popup-layer" onMouseDown={onClose}>
+      <div className="help-popup" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(event) => event.stopPropagation()}>
       <div className="help-popup-heading">
         <h2>Keyboard shortcuts</h2>
         <button className="help-close" aria-label="Close keyboard shortcuts" onClick={onClose}>×</button>
@@ -35,6 +36,7 @@ export function KeyboardShortcuts({ open, onClose }: { open: boolean; onClose: (
           <span><kbd>F</kbd><b>Move to next station</b></span>
           <span><kbd>R</kbd><b>Move to previous station</b></span>
         </div>
+      </div>
       </div>
     </div>
   )

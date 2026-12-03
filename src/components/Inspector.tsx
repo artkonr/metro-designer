@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import { readableText } from '../canvas/drawing'
 import { labelOffsetForAngle } from '../canvas/geometry'
 import { COLOR_PRESETS, LABEL_ANGLES } from '../domain/constants'
-import { applyGroupNaming, effectiveLineName, effectiveLineStyle, fallbackStationName, isWaypoint, moveLineToGroup, removeEmptyUnassigned, resetLineName, stationIcons } from '../domain/map'
+import { applyGroupNaming, effectiveLineName, effectiveLineStyle, fallbackStationName, isWaypoint, lineStationIds, moveLineToGroup, removeEmptyUnassigned, resetLineName, stationModes } from '../domain/map'
 import type { Interchange, LineGroup, LineNamingPattern, LineStyle, MetroLine, MetroMap, SelectedConnection, Station } from '../domain/types'
 import { LineSearchDropdown } from './LineSearchDropdown'
 import { StyledDropdown } from './StyledDropdown'
@@ -228,17 +228,17 @@ export function Inspector({
                 <button
                   key={value}
                   type="button"
-                  className={stationIcons(station).includes(value) ? 'tool active tooltip-button' : 'tool tooltip-button'}
+                  className={stationModes(station).includes(value) ? 'tool active tooltip-button' : 'tool tooltip-button'}
                   aria-label={label}
                   data-tooltip={label}
-                  aria-pressed={stationIcons(station).includes(value)}
+                  aria-pressed={stationModes(station).includes(value)}
                   onClick={() => updateMap((map) => ({
                     ...map,
                     stations: map.stations.map((item) => {
                       if (item.id !== station.id) return item
-                      const icons = stationIcons(item)
-                      const nextIcons = icons.includes(value) ? icons.filter((icon) => icon !== value) : [...icons, value]
-                      return { ...item, icons: nextIcons }
+                      const modes = stationModes(item)
+                      const nextModes = modes.includes(value) ? modes.filter((mode) => mode !== value) : [...modes, value]
+                      return { ...item, modes: nextModes }
                     }),
                   }))}
                 >
@@ -252,7 +252,7 @@ export function Inspector({
           <h3>Connected lines</h3>
           {lineListForStation(station.id, lines, lineGroups, onSelectLine, (lineId) => updateMap((map) => ({
             ...map,
-            lines: map.lines.map((item) => item.id === lineId ? { ...item, stationIds: item.stationIds.filter((id) => id !== station.id) } : item),
+            lines: map.lines.map((item) => item.id === lineId ? { ...item, stations: lineStationIds(item).filter((id) => id !== station.id).map((id, ord) => ({ id, ord })) } : item),
           })))}
           {manualInterchangeListForStation(station.id, manualInterchanges, stations, lines, (interchangeGroup) => updateMap((map) => ({
             ...map,
@@ -291,18 +291,22 @@ export function Inspector({
               <div className="field">
                 <label>Line naming</label>
                 <StyledDropdown
-                  value={group.namingPattern}
+                  value={group.namingPattern.kind}
                   options={[{ value: 'simple', label: 'Simple' }, { value: 'alphabet', label: 'Alphabetic' }, { value: 'numbered', label: 'Numbered' }]}
-                  onChange={(value) => updateMap((map) => applyGroupNaming(map, group.id, { namingPattern: value as LineNamingPattern }))}
+                  onChange={(value) => updateMap((map) => applyGroupNaming(map, group.id, {
+                    namingPattern: value === 'numbered'
+                      ? { kind: 'numbered', prefix: group.namingPattern.kind === 'numbered' ? group.namingPattern.prefix : '' }
+                      : { kind: value as 'alphabet' | 'simple' },
+                  }))}
                 />
               </div>
-              {group.namingPattern !== 'simple' && (
+              {group.namingPattern.kind === 'numbered' && (
                 <div className="field">
                   <label>Prefix</label>
                   <input
-                    value={group.namingPrefix ?? ''}
-                    onChange={(event) => updateMap((map) => applyGroupNaming(map, group.id, { namingPrefix: event.target.value }))}
-                    placeholder={group.namingPattern === 'numbered' ? 'e.g. MET' : 'Optional'}
+                    value={group.namingPattern.prefix}
+                    onChange={(event) => updateMap((map) => applyGroupNaming(map, group.id, { namingPattern: { kind: 'numbered', prefix: event.target.value } }))}
+                    placeholder="e.g. MET"
                   />
                 </div>
               )}
@@ -414,7 +418,7 @@ export function Inspector({
             <input
               type="checkbox"
               checked={line.loop ?? false}
-              disabled={line.stationIds.length < 2}
+              disabled={line.stations.length < 2}
               onChange={(event) => updateMap((map) => ({
                 ...map,
                 lines: map.lines.map((item) => item.id === line.id ? { ...item, loop: event.target.checked } : item),
@@ -424,7 +428,7 @@ export function Inspector({
             <span>Loop line</span>
           </label>
           {selectedConnection?.lineId === line.id && <button className="delete-button wide" onClick={onDeleteConnection}>Delete connection</button>}
-          <p className="muted">{line.stationIds.length} stations on this line</p>
+          <p className="muted">{line.stations.length} stations on this line</p>
         </>
       ) : (
         <p className="empty-state">Select a station or line to edit its properties.</p>
@@ -478,7 +482,7 @@ function lineListForStation(
 ) {
   return (
     <div className="connected-lines">
-      {lines.filter((line) => line.stationIds.includes(stationId)).map((line) => (
+      {lines.filter((line) => lineStationIds(line).includes(stationId)).map((line) => (
         <div className="connected-line-row" key={line.id}>
           <button
             className="connected-line-main"
@@ -509,7 +513,7 @@ function manualInterchangeListForStation(
       {connections.map((group) => {
         const otherIds = group.stations.map((station) => station.id).filter((id) => id !== stationId)
         const otherNames = otherIds.map((id) => stationNames.get(id) ?? 'Unnamed station').join(', ')
-        const otherColor = lines.find((line) => otherIds.some((id) => line.stationIds.includes(id)))?.color ?? '#64748b'
+        const otherColor = lines.find((line) => otherIds.some((id) => lineStationIds(line).includes(id)))?.color ?? '#64748b'
         return (
           <div className="connected-line-row" key={group.id}>
             <button type="button" className="connected-line-main" style={{ background: otherColor, color: readableText(otherColor) }}>↔ {otherNames}</button>
