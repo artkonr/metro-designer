@@ -95,9 +95,9 @@ describe('Inspector', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Airport' }))
     fireEvent.click(screen.getByRole('button', { name: 'Rail station' }))
-    expect(getMap().stations.find((item) => item.id === 's1')?.icons).toEqual(['plane', 'train'])
+    expect(getMap().stations.find((item) => item.id === 's1')?.modes).toEqual(['plane', 'train'])
     fireEvent.click(screen.getByRole('button', { name: 'Airport' }))
-    expect(getMap().stations.find((item) => item.id === 's1')?.icons).toEqual(['train'])
+    expect(getMap().stations.find((item) => item.id === 's1')?.modes).toEqual(['train'])
     fireEvent.click(screen.getByRole('button', { name: 'Junction' }))
     expect(getMap().stations.find((item) => item.id === 's1')?.interchangeStyle).toBe('converging')
     fireEvent.click(screen.getByRole('button', { name: 'Interchange' }))
@@ -106,7 +106,7 @@ describe('Inspector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Blue Line' }))
     expect(onSelectLine).toHaveBeenCalledWith('l1')
     fireEvent.click(screen.getByRole('button', { name: 'Remove Blue Line connection' }))
-    expect(getMap().lines.find((line) => line.id === 'l1')?.stationIds).not.toContain('s1')
+    expect(getMap().lines.find((line) => line.id === 'l1')?.stations).not.toContainEqual(expect.objectContaining({ id: 's1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove interchange connection' }))
     expect(getMap().manualInterchanges).toEqual([])
   })
@@ -170,7 +170,7 @@ describe('Inspector', () => {
   it('edits group naming and propagates the selected default style', () => {
     const group = initialMap.lineGroups![0]
     const lines: MetroLine[] = initialMap.lines.map(({ style: _style, name: _name, ...line }) => line)
-    const editableGroup: LineGroup = { ...group, namingPattern: 'simple' }
+    const editableGroup: LineGroup = { ...group, namingPattern: { kind: 'simple' } }
     const { getMap, updateMap } = renderInspector({ group: editableGroup, lines, lineGroups: [editableGroup] })
     updateMap((map) => ({ ...map, lines }))
 
@@ -184,6 +184,6 @@ describe('Inspector', () => {
     fireEvent.click(screen.getByRole('button', { name: /Simple/ }))
     fireEvent.click(screen.getByRole('option', { name: 'Numbered' }))
     expect(getMap().lines[0].name).toBeUndefined()
-    expect(getMap().lineGroups?.[0].namingPattern).toBe('numbered')
+    expect(getMap().lineGroups?.[0].namingPattern).toEqual({ kind: 'numbered', prefix: '' })
   })
 })

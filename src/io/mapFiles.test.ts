@@ -22,7 +22,7 @@ stations:
     x: 0
     y: 0
     labelOffset: { x: 0, y: -30 }
-    icons: []
+    modes: []
 lines: []
 `], 'map.yaml', { type: 'text/yaml' })
 
@@ -43,6 +43,63 @@ lines: []
     expect(map.stations[0]).toMatchObject({ kind: 'waypoint', name: '' })
   })
 
+  it('rejects station files that use the removed icons field', async () => {
+    const legacy = {
+      ...initialMap,
+      stations: initialMap.stations.map((station) => {
+        const { modes, ...rest } = station
+        return { ...rest, icons: ['train'] }
+      }),
+    }
+    const file = new File([JSON.stringify(legacy)], 'legacy-modes.json', { type: 'application/json' })
+
+    await expect(parseMapFile(file)).rejects.toThrow('Unsupported map file')
+  })
+
+  it('migrates legacy line stationIds into ordered station entries', async () => {
+    const legacy = {
+      ...initialMap,
+      lines: initialMap.lines.map((line) => {
+        const { stations, ...rest } = line
+        return { ...rest, stationIds: stations.slice().reverse().map(({ id }) => id) }
+      }),
+    }
+    const file = new File([JSON.stringify(legacy)], 'legacy.json', { type: 'application/json' })
+
+    const map = await parseMapFile(file)
+
+    expect(map.lines[0].stations).toEqual([
+      { id: 's3', ord: 0 },
+      { id: 's2', ord: 1 },
+      { id: 's1', ord: 2 },
+    ])
+    expect(map.lines[0]).not.toHaveProperty('stationIds')
+  })
+
+  it('migrates intermediate line station and line order fields', async () => {
+    const intermediate = {
+      ...initialMap,
+      lines: initialMap.lines.map((line) => ({
+        ...line,
+        order: line.ord,
+        stations: line.stations.map(({ id, ord }) => ({ stationId: id, order: ord })).reverse(),
+      })),
+    }
+    intermediate.lines.forEach((line) => {
+      delete line.ord
+    })
+    const file = new File([JSON.stringify(intermediate)], 'intermediate.json', { type: 'application/json' })
+
+    const map = await parseMapFile(file)
+
+    expect(map.lines[0].ord).toBe(0)
+    expect(map.lines[0].stations).toEqual([
+      { id: 's1', ord: 0 },
+      { id: 's2', ord: 1 },
+      { id: 's3', ord: 2 },
+    ])
+  })
+
   it('rejects unsupported map files', async () => {
     const file = new File(['title: invalid'], 'map.yaml', { type: 'text/yaml' })
     await expect(parseMapFile(file)).rejects.toThrow('Unsupported map file')
@@ -61,7 +118,7 @@ lines: []
   it('rejects unnamed lines in simple naming groups', async () => {
     const map = {
       ...initialMap,
-      lineGroups: [{ ...initialMap.lineGroups![0], namingPattern: 'simple' as const }],
+      lineGroups: [{ ...initialMap.lineGroups![0], namingPattern: { kind: 'simple' } as const }],
       lines: [{ ...initialMap.lines[0], name: undefined }],
     }
     const file = new File([JSON.stringify(map)], 'map.json', { type: 'application/json' })
@@ -72,7 +129,7 @@ lines: []
   it('normalizes legacy line overrides while importing', async () => {
     const map = {
       ...initialMap,
-      lineGroups: [{ ...initialMap.lineGroups![0], namingPattern: 'numbered' as const, namingPrefix: 'M' }],
+      lineGroups: [{ ...initialMap.lineGroups![0], namingPattern: { kind: 'numbered', prefix: 'M' } as const }],
       lines: [{
         ...initialMap.lines[0],
         name: 'M1',
@@ -134,7 +191,7 @@ lines: []
 
     downloadMapJson({
       ...initialMap,
-      lineGroups: [{ ...initialMap.lineGroups![0], namingPattern: 'numbered' as const, namingPrefix: 'M' }],
+      lineGroups: [{ ...initialMap.lineGroups![0], namingPattern: { kind: 'numbered', prefix: 'M' } as const }],
       lines: [{ ...initialMap.lines[0], name: undefined }],
     })
 
@@ -142,6 +199,10 @@ lines: []
     expect(exported.lines[0]).not.toHaveProperty('name')
     expect(exported.lines[0]).not.toHaveProperty('nameOverridden')
     expect(exported.lines[0]).not.toHaveProperty('styleOverridden')
+    expect(exported.lines[0]).toHaveProperty('ord')
+    expect(exported.lines[0]).not.toHaveProperty('order')
+    expect(exported.lines[0].stations[0]).toEqual({ id: 's1', ord: 0 })
+    expect(exported.lines[0].stations[0]).not.toHaveProperty('stationId')
     vi.restoreAllMocks()
   })
 

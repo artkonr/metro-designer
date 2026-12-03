@@ -1,20 +1,20 @@
 import { COLORS, GRID_SIZE, UNASSIGNED_GROUP_ID } from './constants'
-import type { Interchange, LineGroup, LineNamingPattern, LineStyle, MetroLine, MetroMap, Station } from './types'
+import type { Interchange, LineGroup, LineNamingPattern, LineStation, LineStyle, MetroLine, MetroMap, Station } from './types'
 
 export const initialMap: MetroMap = {
   version: 1,
   title: 'New metro map',
   stations: [
-    { id: 's1', name: 'Central', kind: 'station', x: 280, y: 360, labelOffset: { x: 0, y: -30 }, labelAngle: 0, icons: [] },
-    { id: 's2', name: 'Museum', kind: 'station', x: 480, y: 160, labelOffset: { x: 0, y: -30 }, labelAngle: 0, icons: [] },
-    { id: 's3', name: 'Harbor', kind: 'station', x: 680, y: 360, labelOffset: { x: 0, y: -30 }, labelAngle: 0, icons: [] },
-    { id: 's4', name: 'University', kind: 'station', x: 480, y: 560, labelOffset: { x: 0, y: -30 }, labelAngle: 0, icons: [] },
+    { id: 's1', name: 'Central', kind: 'station', x: 280, y: 360, labelOffset: { x: 0, y: -30 }, labelAngle: 0, modes: [] },
+    { id: 's2', name: 'Museum', kind: 'station', x: 480, y: 160, labelOffset: { x: 0, y: -30 }, labelAngle: 0, modes: [] },
+    { id: 's3', name: 'Harbor', kind: 'station', x: 680, y: 360, labelOffset: { x: 0, y: -30 }, labelAngle: 0, modes: [] },
+    { id: 's4', name: 'University', kind: 'station', x: 480, y: 560, labelOffset: { x: 0, y: -30 }, labelAngle: 0, modes: [] },
   ],
   lines: [
-    { id: 'l1', name: 'Blue Line', color: COLORS[1], style: 'solid', lineGroupId: 'g-metro', order: 0, stationIds: ['s1', 's2', 's3'] },
-    { id: 'l2', name: 'Teal Line', color: COLORS[4], style: 'dashed', lineGroupId: 'g-metro', order: 1, stationIds: ['s1', 's4', 's3'] },
+    { id: 'l1', name: 'Blue Line', color: COLORS[1], style: 'solid', lineGroupId: 'g-metro', ord: 0, stations: ['s1', 's2', 's3'].map((id, ord) => ({ id, ord })) },
+    { id: 'l2', name: 'Teal Line', color: COLORS[4], style: 'dashed', lineGroupId: 'g-metro', ord: 1, stations: ['s1', 's4', 's3'].map((id, ord) => ({ id, ord })) },
   ],
-  lineGroups: [{ id: 'g-metro', name: 'Metro', style: 'solid', namingPattern: 'simple' }],
+  lineGroups: [{ id: 'g-metro', name: 'Metro', style: 'solid', namingPattern: { kind: 'simple' } }],
   termini: [],
 }
 
@@ -27,7 +27,7 @@ export const emptyMap = (): MetroMap => ({
   title: 'New metro map',
   stations: [],
   lines: [],
-  lineGroups: [{ id: nextId('g'), name: 'Metro', style: 'solid', namingPattern: 'simple' }],
+  lineGroups: [{ id: nextId('g'), name: 'Metro', style: 'solid', namingPattern: { kind: 'simple' } }],
   termini: [],
 })
 
@@ -35,50 +35,72 @@ export function isWaypoint(station: Station) {
   return station.kind === 'waypoint'
 }
 
-export function stationIcons(station: Station) {
-  return [...new Set(station.icons)]
+export function stationModes(station: Station) {
+  return [...new Set(station.modes)]
 }
 
 export function normalizeMap(source: MetroMap): MetroMap {
   const stations = source.stations.map((station) => {
-    const icons = stationIcons(station)
     return station.kind === 'waypoint'
-      ? { ...station, icons, name: '' }
-      : { ...station, icons }
+      ? { ...station, modes: [...new Set(station.modes)], name: '' }
+      : { ...station, modes: [...new Set(station.modes)] }
   })
   const legacyGeneratedNames = new Set(source.lines
     .filter((line) => (line as MetroLine & { nameOverridden?: boolean }).nameOverridden === false)
     .map((line) => line.id))
   const lines = source.lines.map((line) => {
     const legacyStyleOverridden = (line as MetroLine & { styleOverridden?: boolean }).styleOverridden
-    const normalized = Object.fromEntries(Object.entries(line).filter(([key]) => key !== 'styleOverridden' && key !== 'nameOverridden')) as MetroLine
+    const raw = line as MetroLine & {
+      stationIds?: string[]
+      stations?: Array<LineStation | { stationId: string; order: number }>
+      order?: number
+    }
+    const stations = Array.isArray(raw.stationIds)
+      ? raw.stationIds.map((id, ord) => ({ id, ord }))
+      : Array.isArray(raw.stations)
+      ? raw.stations
+        .map((entry, ord) => {
+          const legacy = entry as { stationId?: string; order?: number }
+          return {
+            id: 'id' in entry ? entry.id : legacy.stationId ?? '',
+            ord: 'ord' in entry && Number.isFinite(entry.ord) ? entry.ord : Number.isFinite(legacy.order) ? legacy.order! : ord,
+          }
+        })
+        .sort((left, right) => left.ord - right.ord)
+        : []
+    const normalized = Object.fromEntries(Object.entries(line).filter(([key]) => key !== 'styleOverridden' && key !== 'nameOverridden' && key !== 'stationIds' && key !== 'order')) as MetroLine
+    normalized.stations = stations
+    normalized.ord = Number.isFinite(raw.ord) ? raw.ord : raw.order
     if (legacyStyleOverridden === false) delete normalized.style
     return normalized
   })
   const sourceGroups = source.lineGroups?.length
     ? source.lineGroups
-    : [{ id: 'g-metro', name: 'Metro', style: 'solid' as LineStyle, namingPattern: 'simple' as LineNamingPattern }]
-  const groups = sourceGroups.map((group) => ({
-    ...group,
-    style: group.style ?? 'solid' as LineStyle,
-    namingPattern: group.namingPattern ?? 'simple' as LineNamingPattern,
-  }))
+    : [{ id: 'g-metro', name: 'Metro', style: 'solid' as LineStyle, namingPattern: { kind: 'simple' as const } }]
+  const groups = sourceGroups.map((group) => {
+    const { namingPrefix: _legacyPrefix, ...withoutLegacyPrefix } = group as LineGroup & { namingPrefix?: string }
+    return {
+      ...withoutLegacyPrefix,
+      style: group.style ?? 'solid' as LineStyle,
+      namingPattern: normalizeNamingPattern(group),
+    }
+  })
   const firstGroup = groups[0]
   lines.forEach((line) => {
     const group = groups.find((candidate) => candidate.id === line.lineGroupId) ?? firstGroup
     if (!group) return
     line.lineGroupId = group.id
-    if (legacyGeneratedNames.has(line.id) && group.namingPattern !== 'simple') delete line.name
+    if (legacyGeneratedNames.has(line.id) && group.namingPattern.kind !== 'simple') delete line.name
   })
   const groupOrders = new Map<string, number>()
   lines.forEach((line) => {
     const groupId = line.lineGroupId ?? firstGroup?.id ?? ''
     const fallbackOrder = groupOrders.get(groupId) ?? 0
-    if (!Number.isFinite(line.order)) line.order = fallbackOrder
-    groupOrders.set(groupId, Math.max(fallbackOrder, line.order ?? fallbackOrder) + 1)
+    if (!Number.isFinite(line.ord)) line.ord = fallbackOrder
+    groupOrders.set(groupId, Math.max(fallbackOrder, line.ord ?? fallbackOrder) + 1)
   })
   groups.forEach((group) => {
-    if (group.namingPattern === 'simple' && lines.some((line) => line.lineGroupId === group.id && !line.name?.trim())) {
+    if (group.namingPattern.kind === 'simple' && lines.some((line) => line.lineGroupId === group.id && !line.name?.trim())) {
       throw new Error(`Line group "${group.name || group.id}" uses simple naming, so every line must have a name.`)
     }
   })
@@ -91,8 +113,16 @@ export function normalizeMap(source: MetroMap): MetroMap {
     termini: Array.isArray(source.termini) ? source.termini : [],
     lineGroups: orderedGroups.length
       ? orderedGroups
-      : [{ id: 'g-metro', name: 'Metro', style: 'solid', namingPattern: 'simple' }],
+      : [{ id: 'g-metro', name: 'Metro', style: 'solid', namingPattern: { kind: 'simple' } }],
   })
+}
+
+function normalizeNamingPattern(group: LineGroup & { namingPrefix?: string }) {
+  const pattern = group.namingPattern as LineNamingPattern | string | undefined
+  if (typeof pattern === 'object' && pattern) return pattern
+  if (pattern === 'numbered') return { kind: 'numbered' as const, prefix: group.namingPrefix ?? '' }
+  if (pattern === 'alphabet') return { kind: 'alphabet' as const }
+  return { kind: 'simple' as const }
 }
 
 export function alphabetName(index: number) {
@@ -107,8 +137,8 @@ export function alphabetName(index: number) {
 }
 
 export function generatedLineName(group: LineGroup, index: number) {
-  if (group.namingPattern === 'alphabet') return `${group.namingPrefix ?? ''}${alphabetName(index)}`
-  if (group.namingPattern === 'numbered') return `${group.namingPrefix ?? ''}${index + 1}`
+  if (group.namingPattern.kind === 'alphabet') return alphabetName(index)
+  if (group.namingPattern.kind === 'numbered') return `${group.namingPattern.prefix}${index + 1}`
   return `Line ${index + 1}`
 }
 
@@ -119,10 +149,10 @@ export function effectiveLineStyle(line: MetroLine, groups: LineGroup[] = []) {
 export function effectiveLineName(line: MetroLine, groups: LineGroup[] = [], lines: MetroLine[] = []) {
   if (line.name !== undefined) return line.name
   const group = groups.find((candidate) => candidate.id === line.lineGroupId)
-  if (!group || group.namingPattern === 'simple') return ''
+  if (!group || group.namingPattern.kind === 'simple') return ''
   const index = lines
     .filter((candidate) => candidate.lineGroupId === line.lineGroupId)
-    .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER))
+    .sort((left, right) => (left.ord ?? Number.MAX_SAFE_INTEGER) - (right.ord ?? Number.MAX_SAFE_INTEGER))
     .findIndex((candidate) => candidate.id === line.id)
   return generatedLineName(group, Math.max(0, index))
 }
@@ -133,9 +163,9 @@ export function resetLineName(map: MetroMap, lineId: string): MetroMap {
   if (!line || !group) return map
   const groupIndex = map.lines
     .filter((item) => item.lineGroupId === group.id)
-    .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER))
+    .sort((left, right) => (left.ord ?? Number.MAX_SAFE_INTEGER) - (right.ord ?? Number.MAX_SAFE_INTEGER))
     .findIndex((item) => item.id === line.id)
-  const name = group.namingPattern === 'simple' ? generatedLineName(group, Math.max(0, groupIndex)) : undefined
+  const name = group.namingPattern.kind === 'simple' ? generatedLineName(group, Math.max(0, groupIndex)) : undefined
   return {
     ...map,
     lines: map.lines.map((item) => {
@@ -150,7 +180,7 @@ export function resetLineName(map: MetroMap, lineId: string): MetroMap {
 export function applyGroupNaming(
   map: MetroMap,
   groupId: string,
-  patch: Partial<Pick<LineGroup, 'namingPattern' | 'namingPrefix'>>,
+  patch: Partial<Pick<LineGroup, 'namingPattern'>>,
 ) {
   const groups = (map.lineGroups ?? []).map((group) => group.id === groupId ? { ...group, ...patch } : group)
   const group = groups.find((item) => item.id === groupId)
@@ -162,13 +192,13 @@ export function applyGroupNaming(
 }
 
 export function lineNameOrder(line: MetroLine, group: LineGroup) {
-  if (group.namingPattern === 'numbered') {
-    const number = Number.parseInt((line.name ?? '').slice((group.namingPrefix ?? '').length), 10)
+  if (group.namingPattern.kind === 'numbered') {
+    const number = Number.parseInt((line.name ?? '').slice(group.namingPattern.prefix.length), 10)
     return Number.isNaN(number) ? Number.MAX_SAFE_INTEGER : number
   }
 
-  if (group.namingPattern === 'alphabet') {
-    const value = (line.name ?? '').slice((group.namingPrefix ?? '').length).toUpperCase()
+  if (group.namingPattern.kind === 'alphabet') {
+    const value = (line.name ?? '').toUpperCase()
     return value ? [...value].reduce((total, character) => total * 26 + character.charCodeAt(0) - 64, 0) : Number.MAX_SAFE_INTEGER
   }
 
@@ -183,7 +213,7 @@ export function deleteLineGroup(map: MetroMap, groupId: string) {
   const existingUnassigned = remainingGroups.find((group) => group.id === UNASSIGNED_GROUP_ID)
   const unassigned = existingUnassigned
     ? { ...existingUnassigned, ephemeral: true }
-    : { id: UNASSIGNED_GROUP_ID, name: 'Unassigned', style: 'solid' as LineStyle, namingPattern: 'simple' as LineNamingPattern, ephemeral: true }
+    : { id: UNASSIGNED_GROUP_ID, name: 'Unassigned', style: 'solid' as LineStyle, namingPattern: { kind: 'simple' } as LineNamingPattern, ephemeral: true }
   const groups = [unassigned, ...remainingGroups.filter((group) => group.id !== UNASSIGNED_GROUP_ID)]
   return {
     ...map,
@@ -208,8 +238,8 @@ export function moveLineToGroup(map: MetroMap, lineId: string, groupId: string) 
         ? {
             ...item,
             lineGroupId: groupId,
-            order: targetIndex,
-            name: item.name ?? (targetGroup?.namingPattern === 'simple' ? generatedLineName(targetGroup, targetIndex) : undefined),
+            ord: targetIndex,
+            name: item.name ?? (targetGroup?.namingPattern.kind === 'simple' ? generatedLineName(targetGroup, targetIndex) : undefined),
           }
         : item
     )),
@@ -219,7 +249,7 @@ export function moveLineToGroup(map: MetroMap, lineId: string, groupId: string) 
 export function reorderLine(map: MetroMap, groupId: string, lineId: string, targetLineId: string) {
   const groupLines = map.lines
     .filter((line) => line.lineGroupId === groupId)
-    .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER))
+    .sort((left, right) => (left.ord ?? Number.MAX_SAFE_INTEGER) - (right.ord ?? Number.MAX_SAFE_INTEGER))
   const sourceIndex = groupLines.findIndex((line) => line.id === lineId)
   const targetIndex = groupLines.findIndex((line) => line.id === targetLineId)
   if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return map
@@ -233,7 +263,7 @@ export function reorderLine(map: MetroMap, groupId: string, lineId: string, targ
       const order = orders.get(line.id) ?? 0
       return {
         ...line,
-        order,
+        ord: order,
       }
     }),
   }
@@ -248,27 +278,30 @@ export function isConnectionDeleted(line: MetroLine, startId: string, endId: str
 }
 
 export function lineConnectionPairs(line: MetroLine) {
-  const pairs = line.stationIds.slice(0, -1).map((startId, index) => ({ startId, endId: line.stationIds[index + 1] }))
-  if (line.loop && line.stationIds.length > 2) pairs.push({ startId: line.stationIds[line.stationIds.length - 1], endId: line.stationIds[0] })
+  const stationIds = lineStationIds(line)
+  const pairs = stationIds.slice(0, -1).map((startId, index) => ({ startId, endId: stationIds[index + 1] }))
+  if (line.loop && stationIds.length > 2) pairs.push({ startId: stationIds[stationIds.length - 1], endId: stationIds[0] })
   return pairs
 }
 
 export function lineComponents(line: MetroLine) {
+  const stationIds = lineStationIds(line)
   const components: [number, number][] = []
-  if (line.stationIds.length < 2) return components
+  if (stationIds.length < 2) return components
   let start = 0
-  line.stationIds.slice(0, -1).forEach((id, index) => {
-    if (!isConnectionDeleted(line, id, line.stationIds[index + 1])) return
+  stationIds.slice(0, -1).forEach((id, index) => {
+    if (!isConnectionDeleted(line, id, stationIds[index + 1])) return
     if (index > start) components.push([start, index])
     start = index + 1
   })
-  if (start < line.stationIds.length - 1) components.push([start, line.stationIds.length - 1])
+  if (start < stationIds.length - 1) components.push([start, stationIds.length - 1])
   return components
 }
 
 export function connectedStationIds(line: MetroLine) {
   const ids = new Set<string>()
-  lineComponents(line).forEach(([start, end]) => line.stationIds.slice(start, end + 1).forEach((id) => ids.add(id)))
+  const stationIds = lineStationIds(line)
+  lineComponents(line).forEach(([start, end]) => stationIds.slice(start, end + 1).forEach((id) => ids.add(id)))
   return ids
 }
 
@@ -280,15 +313,16 @@ export function lineConnects(line: MetroLine, startId: string, endId: string) {
 }
 
 export function insertStationByProximity(line: MetroLine, stationId: string, stationsById: Map<string, Station>) {
-  if (line.stationIds.length < 2) return [...line.stationIds, stationId]
+  const stationIds = lineStationIds(line)
+  if (stationIds.length < 2) return [...stationIds, stationId].map((id, ord) => ({ id, ord }))
   const station = stationsById.get(stationId)
-  if (!station) return [...line.stationIds, stationId]
+  if (!station) return [...stationIds, stationId].map((id, ord) => ({ id, ord }))
   let closestSegment = 0
   let closestDistance = Number.POSITIVE_INFINITY
   let closestProjection = 0
   let nearestStationIndex = 0
   let nearestStationDistance = Number.POSITIVE_INFINITY
-  line.stationIds.forEach((id, index) => {
+  stationIds.forEach((id, index) => {
     const candidate = stationsById.get(id)
     if (!candidate) return
     const distance = Math.hypot(station.x - candidate.x, station.y - candidate.y)
@@ -297,9 +331,9 @@ export function insertStationByProximity(line: MetroLine, stationId: string, sta
       nearestStationIndex = index
     }
   })
-  line.stationIds.slice(0, -1).forEach((startId, index) => {
+  stationIds.slice(0, -1).forEach((startId, index) => {
     const start = stationsById.get(startId)
-    const end = stationsById.get(line.stationIds[index + 1])
+    const end = stationsById.get(stationIds[index + 1])
     if (!start || !end) return
     const dx = end.x - start.x
     const dy = end.y - start.y
@@ -313,11 +347,20 @@ export function insertStationByProximity(line: MetroLine, stationId: string, sta
       closestProjection = projection
     }
   })
-  if (nearestStationDistance <= closestDistance + GRID_SIZE && nearestStationIndex === 0) return [stationId, ...line.stationIds]
-  if (nearestStationDistance <= closestDistance + GRID_SIZE && nearestStationIndex === line.stationIds.length - 1) return [...line.stationIds, stationId]
-  if (closestSegment === 0 && closestProjection <= 0) return [stationId, ...line.stationIds]
-  if (closestSegment === line.stationIds.length - 2 && closestProjection >= 1) return [...line.stationIds, stationId]
-  return [...line.stationIds.slice(0, closestSegment + 1), stationId, ...line.stationIds.slice(closestSegment + 1)]
+  const ids = nearestStationDistance <= closestDistance + GRID_SIZE && nearestStationIndex === 0
+    ? [stationId, ...stationIds]
+    : nearestStationDistance <= closestDistance + GRID_SIZE && nearestStationIndex === stationIds.length - 1
+      ? [...stationIds, stationId]
+      : closestSegment === 0 && closestProjection <= 0
+        ? [stationId, ...stationIds]
+        : closestSegment === stationIds.length - 2 && closestProjection >= 1
+          ? [...stationIds, stationId]
+          : [...stationIds.slice(0, closestSegment + 1), stationId, ...stationIds.slice(closestSegment + 1)]
+  return ids.map((id, ord) => ({ id, ord }))
+}
+
+export function lineStationIds(line: MetroLine) {
+  return [...line.stations].sort((left, right) => left.ord - right.ord).map(({ id }) => id)
 }
 
 export function fallbackStationName(map: MetroMap, station: Station) {

@@ -3,7 +3,7 @@ import yaml from 'js-yaml'
 import { drawMap, getLineEndpointLabels, stationIconLayout } from '../canvas/drawing'
 import { stationLabelOffset } from '../canvas/geometry'
 import { WORKSPACE } from '../domain/constants'
-import { normalizeMap, stationIcons } from '../domain/map'
+import { normalizeMap, stationModes } from '../domain/map'
 import type { Interchange, MetroMap, SelectedConnection, Station } from '../domain/types'
 
 type ExportedMap = Omit<MetroMap, 'manualInterchanges'> & { interchanges: Interchange[] }
@@ -16,7 +16,7 @@ export async function parseMapFile(file: File): Promise<MetroMap> {
     || parsed.version !== 1
     || !Array.isArray(parsed.stations)
     || !parsed.stations.every((station) => station.kind === 'station' || station.kind === 'waypoint')
-    || !parsed.stations.every((station) => Array.isArray(station.icons))
+    || !parsed.stations.every((station) => Array.isArray(station.modes))
     || !Array.isArray(parsed.lines)
     || (parsed.termini !== undefined && !isTerminusLabelOffsets(parsed.termini))
   ) {
@@ -78,7 +78,7 @@ export function exportMapPng({
     const measureContext = exportCanvas.getContext('2d')
     if (!measureContext) return
     measureContext.font = '600 14px Inter, system-ui, sans-serif'
-    const icons = stationIcons(station)
+    const icons = stationModes(station)
     const iconLayout = icons.length ? stationIconLayout(icons.length) : null
     const nameLines = station.name.split('\n')
     const nameWidth = Math.max(...nameLines.map((name) => measureContext.measureText(name).width))
@@ -153,15 +153,17 @@ function isTerminusLabelOffsets(value: unknown): boolean {
     if (
       typeof candidate.id !== 'string'
       || typeof candidate.stationId !== 'string'
-      || typeof candidate.x !== 'number'
-      || !Number.isFinite(candidate.x)
-      || typeof candidate.y !== 'number'
-      || !Number.isFinite(candidate.y)
+      || !candidate.labelOffset
+      || typeof candidate.labelOffset !== 'object'
+      || typeof (candidate.labelOffset as Record<string, unknown>).x !== 'number'
+      || !Number.isFinite((candidate.labelOffset as Record<string, number>).x)
+      || typeof (candidate.labelOffset as Record<string, unknown>).y !== 'number'
+      || !Number.isFinite((candidate.labelOffset as Record<string, number>).y)
       || !Array.isArray(lines)
       || lines.length === 0
-      || !lines.every((line) => Boolean(line) && typeof line === 'object' && typeof (line as Record<string, unknown>).lineId === 'string')
+      || !lines.every((line) => Boolean(line) && typeof line === 'object' && typeof (line as Record<string, unknown>).id === 'string')
     ) return false
-    const firstLineId = (lines[0] as Record<string, string>).lineId
+    const firstLineId = (lines[0] as Record<string, string>).id
     return candidate.id === `${firstLineId}:${candidate.stationId}`
   })
 }
